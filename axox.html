@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pocket Genius AI Ultimate</title>
+
+<!-- PWA manifest -->
+<link rel="manifest" href="manifest.json">
+
+<style>
+  body { background: #0b0e14; color: #eaeaea; font-family: Arial, sans-serif; text-align: center; padding: 20px; }
+  h2 { margin-bottom: 10px; }
+  input, textarea, button { width: 90%; padding: 12px; margin: 6px 0; border-radius: 8px; border: none; font-size: 15px; }
+  button { background: #2563eb; color: white; cursor: pointer; }
+  #answer { background: #141925; padding: 15px; margin-top: 10px; border-radius: 10px; text-align: left; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<h2>🧠 Pocket Genius AI Ultimate</h2>
+
+<input id="question" placeholder="Ask any question..." />
+<button id="askBtn">Ask</button>
+
+<textarea id="teach" placeholder="Teach me something new..."></textarea>
+<button id="teachBtn">Teach AI</button>
+
+<div id="answer"></div>
+
+<script>
+// ----------------------------
+// MEMORY & LEARNING
+// ----------------------------
+const memory = [];
+const learned = {};
+const knowledge = {
+  "addition": "Addition is combining numbers.",
+  "subtraction": "Subtraction removes quantity from another.",
+  "multiplication": "Multiplication is repeated addition.",
+  "division": "Division splits a number into equal parts.",
+  "pythagorean theorem": "In a right triangle, a² + b² = c², where c is the hypotenuse.",
+  "quadratic formula": "To solve ax²+bx+c=0: x = (-b ± √(b²-4ac)) / 2a.",
+  "derivative": "A derivative represents the rate of change of a function.",
+  "integral": "An integral represents the accumulation of quantities, such as area under a curve.",
+  "gravity": "Gravity is a force of attraction between objects with mass.",
+  "force": "Force = mass × acceleration (F = ma).",
+  "velocity": "Velocity is the speed of an object in a given direction.",
+  "energy": "Energy is the ability to do work.",
+  "atom": "The smallest unit of matter.",
+  "molecule": "Two or more atoms bonded together.",
+  "periodic table": "Organizes elements by atomic number and properties.",
+  "covalent bond": "A bond formed by sharing electrons between atoms.",
+  "acid": "Donates H+ ions in solution.",
+  "base": "Accepts H+ ions in solution.",
+  "cell": "The basic structural and functional unit of life.",
+  "dna": "DNA stores genetic information in nucleotides.",
+  "photosynthesis": "Plants convert sunlight into chemical energy.",
+  "mitosis": "Cell division creating two identical daughter cells.",
+  "george washington": "First President of the USA.",
+  "american revolution": "1775–1783, led to U.S. independence.",
+  "world war 1": "1914–1918 global conflict.",
+  "world war 2": "1939–1945 global conflict.",
+  "largest continent": "Asia is the largest continent.",
+  "largest ocean": "Pacific Ocean is the largest and deepest ocean.",
+  "equator": "Imaginary line dividing Earth into Northern and Southern Hemispheres.",
+  "noun": "A noun names a person, place, thing, or idea.",
+  "verb": "A verb expresses an action or state of being.",
+  "metaphor": "A metaphor compares two unlike things without 'like' or 'as'.",
+  "theme": "The central idea or message of a literary work.",
+  "algorithm": "A step-by-step procedure for solving a problem.",
+  "binary": "A base-2 number system using 0s and 1s.",
+  "programming": "Writing instructions for a computer to perform tasks."
+};
+
+// ----------------------------
+// MATH SOLVER
+// ----------------------------
+function solveMath(q) {
+  if (/^[0-9+\-*/^().\s]+$/.test(q)) {
+    try { return "Result: " + Function("return " + q.replace(/\^/g,"**"))(); } 
+    catch { return null; }
+  }
+  return null;
+}
+
+// ----------------------------
+// ANSWER MATCHING
+// ----------------------------
+function findAnswer(q) {
+  const allKnowledge = {...knowledge, ...learned};
+  let best = "";
+  let score = 0;
+  for (const key in allKnowledge) {
+    const words = key.split(" ");
+    const matches = words.filter(w => q.includes(w)).length;
+    if (matches > score) { score = matches; best = allKnowledge[key]; }
+  }
+  return best;
+}
+
+// ----------------------------
+// ASK & TEACH
+// ----------------------------
+function ask() {
+  const raw = document.getElementById("question").value.trim();
+  if (!raw) return;
+  const q = raw.toLowerCase();
+  let answer = solveMath(q) || findAnswer(q);
+  if (q.startsWith("why")) answer = "Reasoned Explanation:\n" + (answer || "Cause-effect logic applies.");
+  if (q.startsWith("how")) answer = "Step-by-Step Explanation:\n" + (answer || "Occurs via logical steps.");
+  if (!answer) answer = "I don't yet have data on this topic. Teach me or I will learn from you!";
+  memory.push(raw);
+  document.getElementById("answer").innerText = "Answer:\n" + answer;
+  document.getElementById("question").value = "";
+}
+
+function teach() {
+  const text = document.getElementById("teach").value.trim();
+  if (!text) { document.getElementById("answer").innerText = "Type a valid fact to teach me."; return; }
+  const key = text.split(" ").slice(0,4).join(" ").toLowerCase();
+  learned[key] = text;
+  document.getElementById("answer").innerText = "Learned successfully under key: \"" + key + "\"";
+  document.getElementById("teach").value = "";
+}
+
+// ----------------------------
+// EVENTS
+// ----------------------------
+document.getElementById("askBtn").addEventListener("click", ask);
+document.getElementById("teachBtn").addEventListener("click", teach);
+document.getElementById("question").addEventListener("keypress", e => { if(e.key==="Enter") ask(); });
+
+// ----------------------------
+// SERVICE WORKER (offline)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+    .then(() => console.log('Service Worker Registered'))
+    .catch(err => console.log('Service Worker Failed:', err));
+}
+</script>
+</body>
+</html>
