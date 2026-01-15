@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ultra JARVIS</title>
+
+<!-- Favicon as Base64 -->
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABHUlEQVR42mL8//8/AxJgYGRgYPjP4T9PxP8FMMq8e2Ab6Hx/6x5s8S8QjxDxP4d2Fj7Bfwb7f0H2AAoo0D+pHJzD/5Nf+Wv8fnx+v/lY7f8f3H8wFg/jP6I+D9LB7Yfx6M/OfbH7H8U+Yh4f1vBkg8Dx/+9/BnF/3kF8g1Ef2j8oPxH2D8v9BXwDxP8QhGCeQYgD8c8T+UMoBlw6gYsTiZyP6wH4v+ZwD4yYBrDBMX0fEAZg5kXwz/0wPA9ZxPmf4P6BxDmAP2gR8FZl5I8X+N/hf4p2fAAiKZ9MQxMBZoJd7CS8f8PtI1X8+4lJ/8fVd+8E1i+OQAmkHKM6gIE5gAAAABJRU5ErkJggg==">
+
+<link rel="manifest" href="manifest.json">
+<style>
+body { margin:0; background:#000; color:#00ffff; font-family:Consolas; }
+#dashboard { display:flex; flex-wrap:wrap; max-width:1200px; margin:20px auto; gap:20px; }
+.panel { background:rgba(0,0,0,0.85); border:1px solid #00ffff; padding:15px; flex:1 1 300px; min-width:280px; }
+#logBox { height:300px; overflow:auto; }
+input, button { padding:10px; background:black; color:#00ffff; border:1px solid #00ffff; margin-top:5px; }
+button { cursor:pointer; }
+#handCanvas { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:1; }
+.panel-btn { display:block; margin:5px 0; padding:5px; border:1px solid #00ffff; cursor:pointer; background:#000; color:#00ffff; }
+.panelContent { border:1px solid #00ffff; padding:5px; margin-top:5px; height:60px; overflow:auto; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+</head>
+<body>
+
+<div id="dashboard">
+  <div class="panel" id="controls">
+    <h2>Controls</h2>
+    <input id="input" placeholder="Type command">
+    <button id="sendBtn">Send</button>
+    <button id="voiceBtn">🎤 Voice</button>
+    <button id="gestureBtn">Start Gesture Control</button>
+  </div>
+
+  <div class="panel" id="logs">
+    <h2>Logs</h2>
+    <div id="logBox"></div>
+  </div>
+
+  <div class="panel" id="system">
+    <h2>System Dashboard</h2>
+    <p id="status">AI: Online</p>
+    <p id="memoryCount">Memory: 0 interactions</p>
+    <p id="gestureStatus">Gesture Control: Off</p>
+    <p id="time">Time: --:--:--</p>
+  </div>
+
+  <div class="panel" id="os">
+    <h2>OS Panel</h2>
+    <span class="panel-btn" onclick="openTab('https://youtube.com')">Open YouTube</span>
+    <span class="panel-btn" onclick="openTab('https://google.com')">Open Google</span>
+    <span class="panel-btn" onclick="simulateMedia('Play Music')">Play Music</span>
+    <span class="panel-btn" onclick="simulateMedia('Pause Music')">Pause Music</span>
+    <span class="panel-btn" onclick="simulateSystemCheck()">System Check</span>
+    <div class="panelContent" id="osLog"></div>
+  </div>
+</div>
+
+<canvas id="handCanvas"></canvas>
+
+<script>
+const HF_TOKEN = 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;
+const MODEL = "google/flan-t5-small";
+
+const logBox = document.getElementById("logBox");
+const osLog = document.getElementById("osLog");
+const input = document.getElementById("input");
+const synth = speechSynthesis;
+const memoryCount = document.getElementById("memoryCount");
+const gestureStatus = document.getElementById("gestureStatus");
+const timeEl = document.getElementById("time");
+
+let memory = JSON.parse(localStorage.getItem("jarvis_memory")||"{}");
+
+// ---------------- Utility ----------------
+function log(who,msg){ logBox.innerHTML+=`<p><b>${who}:</b> ${msg}</p>`; logBox.scrollTop=logBox.scrollHeight; }
+function speak(text){ synth.speak(new SpeechSynthesisUtterance(text)); log("JARVIS",text); }
+function saveMemory(key,value){ memory[key]=value; localStorage.setItem("jarvis_memory",JSON.stringify(memory)); memoryCount.innerText=`Memory: ${Object.keys(memory).length} interactions`; }
+
+// ---------------- Commands ----------------
+function commandEngine(q){
+  q=q.toLowerCase();
+  if(q.startsWith("remember")){ saveMemory("note",q.replace("remember","").trim()); return "Memory stored."; }
+  if(q.includes("what do you remember")) return memory.note||"No memory.";
+  if(q.includes("open youtube")){ openTab('https://youtube.com'); return "Opening YouTube."; }
+  if(q.includes("system status")) return "All systems operational. Network online.";
+  if(/^[0-9+\-*/(). ]+$/.test(q)) return "Result: "+eval(q);
+  return null;
+}
+
+// ---------------- AI ----------------
+async function askAI(q){
+  log("System","Processing...");
+  const cmd=commandEngine(q);
+  if(cmd) return cmd;
+  try{
+    const res = await fetch(`https://api-inference.huggingface.co/models/${MODEL}`,{
+      method:"POST",
+      headers:{"Authorization":`Bearer ${HF_TOKEN}`,"Content-Type":"application/json"},
+      body:JSON.stringify({inputs:q})
+    });
+    const data=await res.json();
+    return data[0]?.generated_text||"No response.";
+  }catch{return "AI server unreachable.";}
+}
+
+// ---------------- Send / Voice ----------------
+async function send(){
+  if(!input.value) return;
+  const q = input.value;
+  log("You",q);
+  input.value="";
+  speak(await askAI(q));
+}
+
+function listen(){
+  const r = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  r.start();
+  r.onresult = e => sendVoice(e.results[0][0].transcript);
+}
+
+async function sendVoice(t){
+  log("You",t);
+  speak(await askAI(t));
+}
+
+// ---------------- Gesture Control ----------------
+const gestureBtn=document.getElementById("gestureBtn");
+gestureBtn.addEventListener("click",()=>{
+  const video=document.createElement("video");
+  video.autoplay=true; video.playsInline=true; video.style.display="none"; document.body.appendChild(video);
+  const canvas=document.getElementById("handCanvas");
+  const ctx=canvas.getContext("2d");
+
+  const hands = new Hands({locateFile:file=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+  hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:0.7,minTrackingConfidence:0.7});
+  hands.onResults(results=>{
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(results.image,0,0,canvas.width,canvas.height);
+    if(results.multiHandLandmarks){
+      for(const landmarks of results.multiHandLandmarks){
+        drawConnectors(ctx,landmarks,HAND_CONNECTIONS,{color:"#00ffff",lineWidth:2});
+        drawLandmarks(ctx,landmarks,{color:"#00ffcc",lineWidth:1});
+        // Simple gesture detection
+        const thumbTip=landmarks[4],indexTip=landmarks[8],middleTip=landmarks[12],ringTip=landmarks[16],pinkyTip=landmarks[20];
+        const fingersUp=[indexTip.y<landmarks[6].y,middleTip.y<landmarks[10].y,ringTip.y<landmarks[14].y,pinkyTip.y<landmarks[18].y,thumbTip.x<landmarks[3].x];
+        const upCount=fingersUp.filter(Boolean).length;
+        if(upCount==5) sendGestureCommand("hello");
+        if(upCount==0) sendGestureCommand("system status");
+        if(upCount==2) sendGestureCommand("open youtube");
+      }
+    }
+  });
+  const camera=new Camera(video,{onFrame:async()=>{await hands.send({image:video});},width:640,height:480});
+  camera.start();
+  gestureStatus.innerText="Gesture Control: On";
+  gestureBtn.disabled=true;
+  log("System","Gesture Control Started.");
+});
+
+let lastGestureTime=0;
+function sendGestureCommand(cmd){
+  const now=Date.now();
+  if(now-lastGestureTime<2000) return;
+  lastGestureTime=now;
+  log("Gesture","Detected: "+cmd);
+  speak(cmd);
+}
+
+// ---------------- OS Panel ----------------
+function openTab(url){ window.open(url,"_blank"); osLog.innerHTML+="<p>Opened: "+url+"</p>"; }
+function simulateMedia(action){ osLog.innerHTML+="<p>Media Action: "+action+"</p>"; speak(action); }
+function simulateSystemCheck(){ osLog.innerHTML+="<p>System Check: All systems nominal.</p>"; speak("System check complete."); }
+
+// ---------------- System Time ----------------
+setInterval(()=>{ timeEl.innerText="Time: "+new Date().toLocaleTimeString(); },1000);
+
+// ---------------- Button Event Listeners ----------------
+document.getElementById("sendBtn").addEventListener("click", send);
+document.getElementById("voiceBtn").addEventListener("click", listen);
+
+speak("Ultra JARVIS online. All buttons ready.");
+memoryCount.innerText=`Memory: ${Object.keys(memory).length} interactions`;
+
+</script>
+</body>
+</html>
